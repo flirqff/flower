@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Для тебя</title>
+<meta name="claude:search" content="Анимированная открытка: розовый цветок из слов «люблю тебя» распускается, вращается без остановки.">
+<style>
+:root{--bg:#000;--panel:#0e1016;--ink:#f4eef1;--dim:#6b6f7c;--pink:#ff2e86;--code:#c9cbd6;color-scheme:dark}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden;font-family:ui-monospace,Menlo,Consolas,monospace}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding-inline:16px;box-sizing:border-box}
+canvas{width:100%;max-width:440px;flex:1;min-height:0}
+#win{width:100%;max-width:440px;background:var(--panel);border-radius:12px;padding:10px 14px;box-sizing:border-box;margin-bottom:14px;font-size:11px;line-height:1.6}
+#bar{color:var(--dim);margin-bottom:6px}
+#code{margin:0;height:6.4em;overflow:hidden;color:var(--code);white-space:pre}
+</style>
+<div id="app">
+  <canvas id="c" aria-label="Цветок из слов «люблю тебя»"></canvas>
+  <div id="win"><div id="bar">● ● ●&nbsp; bloom.py</div><pre id="code"></pre></div>
+</div>
+<script>
+const WORD="люблю·тебя·", cv=document.getElementById('c'), x=cv.getContext('2d');
+const CW=5, CH=6.8;
+let W,H,cols,rows,zb,col;
+function size(){
+  const r=cv.getBoundingClientRect(), d=Math.min(devicePixelRatio||1,2);
+  W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);
+  cols=Math.ceil(W/CW);rows=Math.ceil(H/CH);
+  zb=new Float32Array(cols*rows);col=new Int8Array(cols*rows);
+}
+addEventListener('resize',size);size();
+
+// слои лепестков: [штук, длина, подъём (рад), отгиб]
+const L=[[3,.30,1.50,-.45],[3,.46,1.34,-.30],[4,.64,1.10,.10],[5,.84,.74,.55],[5,1.06,.30,.70]];
+const SHADES=['#4a0424','#70083a','#9c0d50','#c8166a','#ee2a82','#ff5aa0','#ff9cc6','#ffe3ef','#ffe27a'];
+const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+
+function point(l,i,u,v,b){
+  const [k,len,el,curl]=L[l];
+  const open=ease(b*1.5-(4-l)*.12);
+  const a=1.52+(el-1.52)*open - curl*open*u*u*1.3;
+  const ln=len*(.45+.55*open);
+  const w=ln*(k<4?1.25:k<5?1.15:1.02)*Math.pow(Math.sin(Math.PI*Math.min(1,u*.8+.08)),.6);
+  const phi=i*2*Math.PI/k+l*.83+(1-open)*u*1.2;
+  const r=.05+ln*u*Math.cos(a) - v*v*w*.16*Math.sin(a);
+  const y=ln*u*Math.sin(a) + v*v*w*.3*Math.cos(a*.6) - l*.035;
+  const s=v*w*.62;
+  return [r*Math.cos(phi)-s*Math.sin(phi), y, r*Math.sin(phi)+s*Math.cos(phi)];
+}
+
+function render(t){
+  const b=ease((t-.3)/4.5), yaw=t*.45, pitch=1.0;
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const sc=Math.min(W*.46,H*.46)*(.6+.4*b);
+  zb.fill(-1e9);col.fill(-1);
+  const put=(p,c)=>{
+    const X=p[0]*cy-p[2]*sy, Z=p[0]*sy+p[2]*cy;
+    const Y=p[1]*cp-Z*sp, D=p[1]*sp+Z*cp;
+    const gx=(W/2+X*sc)/CW|0, gy=(H*.54-Y*sc)/CH|0;
+    if(gx<0||gy<0||gx>=cols||gy>=rows)return;
+    const n=gy*cols+gx;
+    if(D>zb[n]){zb[n]=D;col[n]=c;}
+  };
+  for(let l=0;l<L.length;l++)for(let i=0;i<L[l][0];i++)
+    for(let a=0;a<=30;a++)for(let q=0;q<=30;q++){
+      const u=a/30, v=q/15-1, p=point(l,i,u,v,b);
+      const P=point(l,i,u+.03,v,b), R=point(l,i,u,v+.08,b);
+      const e=[P[0]-p[0],P[1]-p[1],P[2]-p[2]], f=[R[0]-p[0],R[1]-p[1],R[2]-p[2]];
+      const nx=e[1]*f[2]-e[2]*f[1], ny=e[2]*f[0]-e[0]*f[2], nz=e[0]*f[1]-e[1]*f[0];
+      const lx=nx*cy-nz*sy, lz=nx*sy+nz*cy;                       // нормаль с учётом поворота
+      const lit=Math.abs(-.55*lx+.6*ny+.58*lz)/(Math.hypot(nx,ny,nz)||1);
+      let s=-.1+u*u*u*3.6+Math.pow(lit,3)*2.2+(l<3?.5:0);
+      if(u>.93||(Math.abs(v)>.92&&u>.55)) s=5+lit*2.4;            // светлая кромка
+      put(p,Math.max(0,Math.min(7,s|0)));
+    }
+  if(b>.6)for(let i=0;i<14;i++){const a=i*2.4,r=.015*Math.sqrt(i);put([r*Math.cos(a),.34,r*Math.sin(a)],8);}
+}
+
+function draw(t){
+  const T=t;
+  x.globalCompositeOperation='source-over';x.fillStyle='#000';x.fillRect(0,0,W,H);
+  x.font='700 7.5px ui-monospace,Menlo,Consolas,monospace';x.textBaseline='top';
+    render(T);
+    for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){
+      const c=col[gy*cols+gx];if(c<0)continue;
+      x.fillStyle=SHADES[c];x.fillText(WORD[(gx+gy*3)%WORD.length],gx*CW,gy*CH);
+    }
+    // свечение
+    x.globalCompositeOperation='lighter';x.globalAlpha=.35;
+    if('filter' in x){x.filter='blur(5px)';x.drawImage(cv,0,0,W,H);x.filter='none';}
+    x.globalAlpha=1;
+}
+
+const SRC=['WORD = "люблю тебя "','LAYERS = [3, 4, 5, 5, 6, 7]','','def petal(layer, u, v, bloom):','    angle = tilt(layer, bloom)','    width = sin(pi * u) ** 0.6','    return rotate(u, v, angle, width)','','def render(screen, t):','    bloom = ease((t - 0.3) / 4.5)','    for layer in LAYERS:','        for u, v in grid():','            p = petal(layer, u, v, bloom)','            screen.put(p, WORD)','    screen.glow(radius=5)'];
+const code=document.getElementById('code');
+let t0=null,last=-1;
+function frame(now){
+  const t=(now-t0)/1000;draw(t);
+  const i=(t*1.6|0)%SRC.length;
+  if(i!==last){last=i;code.textContent=[0,1,2,3].map(j=>SRC[(i+j)%SRC.length]).join('\n');}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(n=>{t0=n;frame(n)});
+window.__draw=t=>draw(t);
+</script>
+<script>window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();</script>
+</html>
