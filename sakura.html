@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ru">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Сакура для тебя</title>
+<meta name="claude:search" content="Анимация: бабочка садится на землю, из этого места вырастает сакура, затем лепесток отрывается и кружится крупным планом. Нажмите на экран, чтобы посмотреть сначала.">
+<style>
+:root{--bg:#0b0713;color-scheme:dark}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+</style>
+<canvas id="c" aria-label="Бабочка, растущая сакура и кружащийся лепесток"></canvas>
+<script>
+const cv=document.getElementById('c'),out=cv.getContext('2d');
+const layer=document.createElement('canvas'),x=layer.getContext('2d'),mask=document.createElement('canvas');
+let W,H,S,GX,GY,branches,flowers,petals,bloomBig;
+let seed;const rnd=(a=0,b=1)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647};
+const cl=t=>t<0?0:t>1?1:t, ease=t=>{t=cl(t);return t*t*(3-2*t)}, lerp=(a,b,t)=>a+(b-a)*t;
+
+function petalPath(g,s){ // лепесток с выемкой, основание внизу
+  g.beginPath();g.moveTo(0,s);
+  g.bezierCurveTo(-s*.95,s*.45,-s*.9,-s*.75,-s*.28,-s);
+  g.lineTo(0,-s*.72);g.lineTo(s*.28,-s);
+  g.bezierCurveTo(s*.9,-s*.75,s*.95,s*.45,0,s);g.closePath();
+}
+function blossom(n){
+  const k=document.createElement('canvas');k.width=k.height=n;const g=k.getContext('2d');g.translate(n/2,n/2);g.scale(n/600,n/600);
+  for(let i=0;i<5;i++){g.save();g.rotate(i*1.2566);g.translate(0,-145);
+    const gr=g.createRadialGradient(0,140,10,0,60,230);gr.addColorStop(0,'#e0266f');gr.addColorStop(.3,'#ff6fa8');gr.addColorStop(.65,'#ffabcb');gr.addColorStop(1,'#ffe6f0');
+    g.scale(1.08,1);petalPath(g,145);g.fillStyle=gr;g.fill();
+    g.lineWidth=11;g.strokeStyle='#0b0713';g.stroke();
+    g.lineWidth=5;g.strokeStyle='#ff7fb0';
+    for(let j=-2;j<=2;j++){g.beginPath();g.moveTo(0,135);g.quadraticCurveTo(j*26,40,j*38,-60);g.stroke();}
+    g.restore();}
+  g.fillStyle='#c4105a';g.beginPath();g.arc(0,0,46,0,7);g.fill();
+  g.lineCap='round';
+  for(let i=0;i<17;i++){const a=i*.37+(i%3)*.05,r=105+(i*47)%80,ex=Math.cos(a)*r,ey=Math.sin(a)*r;
+    g.strokeStyle='#d91e68';g.lineWidth=9;g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(ex*.3,ey*.3-30,ex,ey);g.stroke();
+    g.fillStyle=i%2?'#ff8a1f':'#ffc23a';g.beginPath();g.ellipse(ex,ey,15,11,a,0,7);g.fill();}
+  return k;
+}
+let SPR;
+function build(){
+  seed=7;branches=[];flowers=[];
+  const grow=(px,py,ang,len,wid,d,start)=>{
+    const ex=px+Math.sin(ang)*len, ey=py-Math.cos(ang)*len;
+    const mx=(px+ex)/2+rnd(-.14,.14)*len, my=(py+ey)/2+rnd(-.14,.14)*len;
+    const dur=d===0?2.6:1.7;
+    branches.push({px,py,mx,my,ex,ey,wid,start,dur});
+    if(d>=3)for(let i=0;i<(d>5?5:3);i++)
+      flowers.push({x:lerp(px,ex,rnd(.2,1.1))+rnd(-.05,.05)*S,y:lerp(py,ey,rnd(.2,1.1))+rnd(-.05,.05)*S,
+        r:rnd(.022,.036)*S,a:rnd(0,7),t:start+dur+rnd(0,3),k:rnd(0,3)|0});
+    if(d>=6)return;
+    const next=start+dur*.72;
+    grow(ex,ey,ang-rnd(.3,.65),len*rnd(.72,.83),wid*.68,d+1,next);
+    grow(ex,ey,ang+rnd(.3,.65),len*rnd(.72,.83),wid*.68,d+1,next);
+    if(d>0&&d<3)grow(ex,ey,ang+rnd(-.12,.12),len*.68,wid*.55,d+2,next);
+  };
+  grow(GX,GY,0,S*.27,S*.075,0,0);
+  petals=Array.from({length:34},()=>({x:rnd(),y:rnd(),s:rnd(9,20),v:rnd(.025,.07),p:rnd(0,7)}));
+}
+function size(){
+  const d=Math.min(devicePixelRatio||1,3);W=cv.clientWidth;H=cv.clientHeight;
+  for(const k of[cv,layer,mask]){k.width=W*d;k.height=H*d;}
+  out.setTransform(d,0,0,d,0,0);x.setTransform(d,0,0,d,0,0);
+  const m=mask.getContext('2d');m.setTransform(d,0,0,d,0,0);
+  m.font='800 8px system-ui,Arial,sans-serif';m.textBaseline='top';m.fillStyle=m.strokeStyle='#fff';m.lineWidth=.3;
+  const line='люблю тебя·'.repeat(Math.ceil(W/30)+2);
+  for(let i=0;i*8.2<H;i++){m.fillText(line,-(i%4)*11,i*8.2);m.strokeText(line,-(i%4)*11,i*8.2);}
+  S=Math.min(W*.84,H*.75);GX=W/2;GY=H*.86;build();
+  bloomBig=blossom(600);SPR=[blossom(96),blossom(96),blossom(96)];
+}
+
+function butterfly(bx,by,flap,s,tilt){
+  x.save();x.translate(bx,by);x.rotate(tilt);
+  const o=.18+.82*Math.abs(Math.cos(flap));
+  for(const m of[-1,1]){x.save();x.scale(m*o,1);
+    const g=x.createRadialGradient(0,0,1,0,0,s*1.5);g.addColorStop(0,'#fff6d0');g.addColorStop(.35,'#7fd4ff');g.addColorStop(1,'#5b4bd6');
+    x.fillStyle=g;
+    x.beginPath();x.moveTo(1,-2);x.bezierCurveTo(s*.5,-s*1.5,s*1.7,-s*1.2,s*1.25,-s*.2);x.quadraticCurveTo(s*.9,s*.15,1,2);x.fill();
+    x.beginPath();x.moveTo(1,2);x.bezierCurveTo(s*1.3,0,s*1.3,s*1.2,s*.55,s*1.1);x.quadraticCurveTo(s*.2,s*.8,1,4);x.fill();
+    x.restore();}
+  x.strokeStyle='#2a1b3d';x.lineWidth=s*.14;x.lineCap='round';
+  x.beginPath();x.moveTo(0,-s*.5);x.lineTo(0,s*.6);x.stroke();
+  x.strokeStyle='#cdbdf0';x.lineWidth=3;
+  for(const m of[-1,1]){x.beginPath();x.moveTo(0,-s*.5);x.quadraticCurveTo(m*s*.2,-s,m*s*.5,-s*1.15);x.stroke();}
+  x.restore();
+}
+const bez=(a,b,c,d,t)=>{const u=1-t;return u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d};
+
+const LAND=4, TREE=5, DROP=18;
+function draw(t){
+  x.clearRect(0,0,W,H);
+
+  const away=ease((t-DROP-1.2)/3.2);          // камера уходит за лепестком
+  if(away<1){
+    x.save();x.globalAlpha=1-away;
+    x.translate(W/2,H/2);const z=1+away*.7;x.scale(z,z);x.translate(-W/2,-H/2+away*H*.6);
+    const soil=x.createRadialGradient(GX,GY,0,GX,GY,S*.5);soil.addColorStop(0,'rgba(255,140,190,.28)');soil.addColorStop(1,'rgba(255,140,190,0)');
+    x.save();x.translate(GX,GY);x.scale(1,.16);x.translate(-GX,-GY);x.fillStyle=soil;x.fillRect(GX-S,GY-S,S*2,S*2);x.restore();
+    const g=t-TREE;
+    x.strokeStyle='#b06a62';x.lineCap='round';
+    for(const b of branches){
+      const k=ease((g-b.start)/b.dur);if(k<=0)continue;
+      const qx=lerp(b.px,b.mx,k),qy=lerp(b.py,b.my,k);
+      x.lineWidth=Math.max(4,b.wid*(.35+.65*cl((g-b.start)/8)));
+      x.beginPath();x.moveTo(b.px,b.py);x.quadraticCurveTo(qx,qy,lerp(qx,lerp(b.mx,b.ex,k),k),lerp(qy,lerp(b.my,b.ey,k),k));x.stroke();
+    }
+    for(const f of flowers){
+      const k=ease((g-f.t)/1.4);if(k<=0)continue;
+      const r=f.r*k*1.25, sw=Math.sin(t*1.3+f.a)*1.5;
+      x.save();x.translate(f.x+sw,f.y);x.rotate(f.a+Math.sin(t+f.a)*.12);x.drawImage(SPR[f.k],-r,-r,r*2,r*2);x.restore();
+    }
+    x.restore();
+  }
+
+  // бабочка: прилёт, посадка, улёт
+  const bs=Math.max(30,S*.11);
+  if(t<LAND){
+    const k=ease(t/LAND);
+    butterfly(bez(-40,W*.85,W*.05,GX,k),bez(H*.25,H*.15,H*.8,GY-bs,k)+Math.sin(t*9)*5*(1-k),t*13,bs,Math.sin(t*3)*.25*(1-k));
+  }else if(t<TREE+.6){
+    butterfly(GX,GY-bs,Math.sin((t-LAND)*3.5)*.9,bs,0);
+  }else if(t<TREE+5){
+    const k=cl((t-TREE-.6)/4.4),e=k*k*(2-k);
+    butterfly(bez(GX,W*.95,W*.1,W+60,e),bez(GY-bs,H*.8,H*.3,-60,e)+Math.sin(t*9)*5*k,t*14,bs,.35*Math.sin(k*5));
+  }
+
+  // падающие лепестки на фоне
+  const amb=ease((t-TREE-11)/4);
+  if(amb>0)for(const p of petals){
+    const py=((p.y+t*p.v)%1.1-.05)*H, px=p.x*W+Math.sin(t*.9+p.p)*30;
+    x.save();x.globalAlpha=amb*.75;x.translate(px,py);x.rotate(t*.8+p.p);x.scale(Math.cos(t*1.7+p.p),1);
+    x.drawImage(SPR[0],-p.s,-p.s,p.s*2,p.s*2);x.restore();
+  }
+
+  // главный лепесток
+  if(t>DROP){
+    const d=t-DROP, fall=ease(d/2), big=ease((d-1.5)/3.5);
+    const sx=GX+S*.12, sy=GY-S*.62;
+    const px=lerp(sx+Math.sin(d*2.2)*35*fall, W/2+Math.sin(d*.7)*8, big);
+    const py=lerp(sy+fall*H*.14, H*.48+Math.sin(d*1.1)*8, big);
+    const s=lerp(S*.05, Math.min(W*.49,H*.34), big);
+    x.save();x.translate(px,py);
+    x.scale(1-.3*(1-Math.cos(d*.9))/2,1-.18*(1-Math.cos(d*.63))/2);   // наклон в объёме
+    x.rotate(d*.45);
+    x.drawImage(bloomBig,-s,-s,s*2,s*2);
+    x.restore();
+  }
+
+  // всё нарисованное превращаем в слова
+  x.save();x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-in';x.drawImage(mask,0,0);x.restore();
+  const bg=out.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#07040d');bg.addColorStop(1,'#1a0a22');
+  out.fillStyle=bg;out.fillRect(0,0,W,H);
+  out.drawImage(layer,0,0,W,H);
+  out.save();out.globalCompositeOperation='lighter';out.globalAlpha=.3;
+  if('filter' in out){out.filter='blur(3px)';out.drawImage(layer,0,0,W,H);}
+  out.restore();
+}
+let t0=performance.now();
+addEventListener('resize',size);size();
+cv.addEventListener('click',()=>{if((performance.now()-t0)/1000>DROP+5)t0=performance.now();});
+(function frame(now){draw(Math.max(0,((now||t0)-t0)/1000));requestAnimationFrame(frame)})();
+window.__draw=draw;
+</script>
+<script>window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();</script>
+</html>
